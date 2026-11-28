@@ -40,28 +40,30 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+
       - uses: actions/download-artifact@v4
         with:
           name: tabulator-debug-apk
           path: out
 
-      - name: APK in Branch "apk" ablegen
-        run: |
-          cd out
-          mv app-debug.apk tabulator-debug.apk
-          git init -q -b apk
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          echo "Automatisch gebaut aus ${GITHUB_SHA}" > README.md
-          git add -A
-          git commit -qm "APK aus ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk
-
       - name: Release "latest" aktualisieren
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create latest out/tabulator-debug.apk -R "$GITHUB_REPOSITORY" \
+          mv out/app-debug.apk out/tabulator-debug.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest out/tabulator-debug.apk \
             --title "Tabulator (neuester Stand)" \
             --notes "Debug-APK, automatisch gebaut aus ${GITHUB_SHA::7}." --prerelease
+
+      - name: APK in Branch "apk" ablegen
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -B apk
+          mkdir -p dist && cp out/tabulator-debug.apk dist/
+          git add dist/tabulator-debug.apk
+          git commit -qm "APK aus ${GITHUB_SHA::7}"
+          git push -f origin apk
