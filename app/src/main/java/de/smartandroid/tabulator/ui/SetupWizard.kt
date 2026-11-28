@@ -75,6 +75,24 @@ private fun readStatus(c: Context): DeviceStatus {
     )
 }
 
+private fun openAccessibilitySettings(c: Context) {
+    val intents = buildList {
+        if (Build.VERSION.SDK_INT >= 33) {
+            add(
+                Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(
+                    Intent.EXTRA_COMPONENT_NAME,
+                    android.content.ComponentName(c, TabulatorAccessibilityService::class.java).flattenToString(),
+                )
+            )
+        }
+        add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        add(Intent(Settings.ACTION_SETTINGS))
+    }
+    for (i in intents) {
+        if (runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
 private enum class WizardStep { WELCOME, SERVICE, SWITCHER_KEY, ADVANCED_ASK, DEV_OPTIONS, DEBUGGING, CONNECT, DONE }
 
 @Composable
@@ -83,6 +101,13 @@ fun SetupWizard(onFinished: () -> Unit) {
     val isTv = remember { TabulatorApp.instance.apps.isTv }
     var step by remember { mutableStateOf(WizardStep.WELCOME) }
     var status by remember { mutableStateOf(readStatus(context)) }
+    // true = Bedienungshilfe ließ sich nicht von Hand einschalten → über ADB einschalten lassen
+    var serviceViaAdb by remember { mutableStateOf(false) }
+    fun advancedStart() = when {
+        !status.devOptionsOn -> WizardStep.DEV_OPTIONS
+        !status.debuggingOn -> WizardStep.DEBUGGING
+        else -> WizardStep.CONNECT
+    }
 
     // Status laufend aktualisieren – der Nutzer kommt aus den Einstellungen zurück
     LaunchedEffect(Unit) {
@@ -128,16 +153,25 @@ fun SetupWizard(onFinished: () -> Unit) {
                             (if (isTv) "So geht's: Einstellungen öffnen → „Tabulator“ auswählen → einschalten → mit OK bestätigen.\n"
                             else "So geht's: Einstellungen öffnen → „Installierte Apps“ oder „Heruntergeladene Apps“ → „Tabulator“ → einschalten.\n") +
                             "Danach kommst du mit der Zurück-Taste hierher zurück – es geht dann automatisch weiter.\n\n" +
+                            "Ist der Schalter grau oder steht dort „Eingeschränkte Einstellung“? Das ist eine Sperre von " +
+                            "Android für Apps, die nicht aus dem Play Store kommen. " +
+                            (if (isTv) "Wähle dann unten „Lässt sich nicht einschalten“ – Tabulator schaltet sich danach selbst ein.\n\n"
+                            else "Öffne dann Einstellungen → Apps → Tabulator → ⋮ (oben rechts) → „Eingeschränkte Einstellungen zulassen“ " +
+                                "und versuche es erneut – oder wähle unten „Lässt sich nicht einschalten“.\n\n") +
                             "Android zeigt dabei eine Warnung, dass die App Eingaben sehen kann. Tabulator nutzt das nur für " +
                             "Tasten und um zu erkennen, welche App gerade offen ist. Es wird nichts gespeichert oder verschickt.",
-                        primary = "Einstellungen öffnen" to { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                        primary = "Einstellungen öffnen" to { openAccessibilitySettings(context) },
                         done = status.serviceOn,
-                        secondary = "Zurück" to { step = WizardStep.WELCOME },
+                        secondary = "Lässt sich nicht einschalten" to {
+                            serviceViaAdb = true
+                            step = advancedStart()
+                        },
+                        tertiary = "Zurück" to { step = WizardStep.WELCOME },
                     )
                 }
 
                 WizardStep.SWITCHER_KEY -> SwitcherKeyPage(
-                    onNext = { step = WizardStep.ADVANCED_ASK },
+                    onNext = { step = if (TabulatorApp.instance.adb.isConnected) WizardStep.DONE else WizardStep.ADVANCED_ASK },
                     onBack = { step = WizardStep.SERVICE },
                 )
 
@@ -148,13 +182,7 @@ fun SetupWizard(onFinished: () -> Unit) {
                         "starten – braucht es noch eine Freigabe in den Entwickleroptionen. Das klingt technisch, " +
                         "ist aber in 2 Minuten erledigt, und wir führen dich durch jeden Schritt.\n\n" +
                         "Du kannst das auch später nachholen.",
-                    primary = "Ja, einrichten" to {
-                        step = when {
-                            !status.devOptionsOn -> WizardStep.DEV_OPTIONS
-                            !status.debuggingOn -> WizardStep.DEBUGGING
-                            else -> WizardStep.CONNECT
-                        }
-                    },
+                    primary = "Ja, einrichten" to { step = advancedStart() },
                     secondary = "Später" to { step = WizardStep.DONE },
                 )
 
@@ -192,7 +220,8 @@ fun SetupWizard(onFinished: () -> Unit) {
                 }
 
                 WizardStep.CONNECT -> ConnectPage(
-                    onNext = { step = WizardStep.DONE },
+                    // Wurde die Bedienungshilfe über ADB eingeschaltet, geht es mit der Wechsler-Taste weiter
+                    onNext = { step = if (serviceViaAdb) WizardStep.SERVICE else WizardStep.DONE },
                     onBack = { step = WizardStep.DEBUGGING },
                     openDevSettings = { openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) },
                 )
@@ -231,6 +260,7 @@ private fun Page(
     primary: Pair<String, () -> Unit>,
     secondary: Pair<String, () -> Unit>? = null,
     done: Boolean = false,
+    tertiary: Pair<String, () -> Unit>? = null,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(title) { runCatching { focus.requestFocus() } }
@@ -241,6 +271,10 @@ private fun Page(
     Row {
         Button(onClick = primary.second, modifier = Modifier.focusRequester(focus)) { Text(primary.first) }
         secondary?.let {
+            Spacer(Modifier.width(12.dp))
+            OutlinedButton(onClick = it.second) { Text(it.first) }
+        }
+        tertiary?.let {
             Spacer(Modifier.width(12.dp))
             OutlinedButton(onClick = it.second) { Text(it.first) }
         }

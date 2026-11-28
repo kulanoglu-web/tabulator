@@ -59,7 +59,9 @@ class TabulatorAccessibilityService : AccessibilityService() {
         // Nach dem Booten: eigene ADB-Verbindung wieder aufbauen. Klappt das bei einem
         // bereits eingerichteten Gerät nicht, verständlich Bescheid geben.
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { app.adb.connectWithRetry() }
+            val ok = runCatching { withContext(Dispatchers.IO) { app.adb.connectWithRetry() } }
+                .onFailure { android.util.Log.e("Tabulator", "ADB-Reconnect fehlgeschlagen", it) }
+                .getOrDefault(false)
             if (!ok && app.adb.wasEverConnected) {
                 toast("Tabulator: Apps können gerade nicht vollständig geschlossen werden. Öffne Tabulator → Einrichtung → „Verbinden“.")
             }

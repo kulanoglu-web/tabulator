@@ -164,6 +164,8 @@ class AdbManager(private val context: Context) {
         val pkg = context.packageName
         exec("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS")
         exec("appops set $pkg GET_USAGE_STATS allow")
+        // Android 13+: Sperre "Eingeschränkte Einstellung" für nicht aus dem Play Store installierte Apps aufheben
+        if (Build.VERSION.SDK_INT >= 33) exec("appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
 
         // Bedienungshilfe aktivieren – auf vielen TVs ist das Menü dafür versteckt.
         val component = "$pkg/${TabulatorAccessibilityService::class.java.name}"
