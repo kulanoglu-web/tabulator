@@ -77,14 +77,6 @@ private fun readStatus(c: Context): DeviceStatus {
 
 private fun openAccessibilitySettings(c: Context) {
     val intents = buildList {
-        if (Build.VERSION.SDK_INT >= 33) {
-            add(
-                Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(
-                    Intent.EXTRA_COMPONENT_NAME,
-                    android.content.ComponentName(c, TabulatorAccessibilityService::class.java).flattenToString(),
-                )
-            )
-        }
         add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         add(Intent(Settings.ACTION_SETTINGS))
     }
