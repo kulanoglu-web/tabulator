@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tabulator</string>
+    <string name="accessibility_label">Tabulator – Tasten &amp; App-Wechsler</string>
+    <string name="accessibility_description">Ermöglicht das Neubelegen von Fernbedienungs- und Gerätetasten, einen App-Wechsler und das Schließen von Apps. Liest Bildschirminhalte nur, um die aktuelle App zu erkennen und beim Koppeln von „Kabelloses Debugging“ den Kopplungscode zu übernehmen.</string>
+</resources>
